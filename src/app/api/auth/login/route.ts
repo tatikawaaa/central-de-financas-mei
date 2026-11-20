@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { createUserSession } from "@/lib/auth/cookies";
+import { scheduleAuthCleanup } from "@/lib/auth/cleanup";
 import { rateLimit } from "@/lib/auth/rateLimit";
 import { getClientIp } from "@/lib/http";
 import { loginSchema, normalizeEmail } from "@/lib/validation/auth";
@@ -72,6 +73,8 @@ export async function POST(request: Request) {
   }
 
   await createUserSession(user.id, rememberMe);
+  // Limpeza preguicosa de sessoes/tokens vencidos (no maximo 1x por hora).
+  scheduleAuthCleanup();
 
   return NextResponse.json({
     user: { id: user.id, name: user.name, email: user.email },
