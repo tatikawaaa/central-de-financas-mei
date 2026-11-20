@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LIMITS, maxLengthMessage } from "@/lib/validation/limits";
 
 const clientTypeValues = ["PESSOA_FISICA", "PESSOA_JURIDICA"] as const;
 
@@ -8,22 +9,23 @@ const clientTypeValues = ["PESSOA_FISICA", "PESSOA_JURIDICA"] as const;
 // etapa). So `name` e obrigatorio; todo o resto e opcional.
 export function clientSchema() {
   return z.object({
-    name: z.string().trim().min(1, "Digite o nome do cliente."),
-    tradeName: z.string().trim().optional().or(z.literal("")),
+    name: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).min(1, "Digite o nome do cliente."),
+    tradeName: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
     clientType: z.enum(clientTypeValues).default("PESSOA_FISICA"),
-    document: z.string().trim().optional().or(z.literal("")),
-    phone: z.string().trim().optional().or(z.literal("")),
-    whatsapp: z.string().trim().optional().or(z.literal("")),
+    document: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
+    phone: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
+    whatsapp: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
     email: z
       .string()
       .trim()
+      .max(LIMITS.email, maxLengthMessage(LIMITS.email))
       .email("E-mail inválido.")
       .optional()
       .or(z.literal("")),
-    addressLine: z.string().trim().optional().or(z.literal("")),
-    city: z.string().trim().optional().or(z.literal("")),
-    state: z.string().trim().optional().or(z.literal("")),
-    country: z.string().trim().optional().or(z.literal("")),
-    notes: z.string().trim().optional().or(z.literal("")),
+    addressLine: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
+    city: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
+    state: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
+    country: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
+    notes: z.string().trim().max(LIMITS.longText, maxLengthMessage(LIMITS.longText)).optional().or(z.literal("")),
   });
 }

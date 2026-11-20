@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Currency } from "@prisma/client";
 import { isIntegerCurrency } from "@/lib/money";
+import { LIMITS, maxLengthMessage } from "@/lib/validation/limits";
 
 // Validação dos parâmetros de URL do redesign do calendário (?month=,
 // ?day=) - ano aceito 2000-2100 (requisito explícito), formato estrito
@@ -44,7 +45,7 @@ export function parseDayParam(value: unknown): string | null {
 // duplicatas mandados pelo frontend); e sempre atribuido pelo backend como o
 // indice do item no array (ver updateAppointment em mutations.ts).
 const appointmentServiceInputSchema = z.object({
-  productId: z.string().trim().min(1, "Selecione um serviço."),
+  productId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione um serviço."),
 });
 
 const appointmentStatusForCreateValues = ["AGENDADO", "CONFIRMADO", "CONCLUIDO", "CANCELADO", "FALTOU"] as const;
@@ -58,11 +59,11 @@ const appointmentStatusForCreateValues = ["AGENDADO", "CONFIRMADO", "CONCLUIDO",
 // bloqueio - ver detectOverlap em calculations.ts).
 export function appointmentInputSchema() {
   return z.object({
-    clientId: z.string().trim().min(1, "Selecione um cliente."),
+    clientId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione um cliente."),
     startAt: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Formato de data/hora inválido."),
-    services: z.array(appointmentServiceInputSchema).min(1, "Adicione ao menos um serviço."),
+    services: z.array(appointmentServiceInputSchema).min(1, "Adicione ao menos um serviço.").max(LIMITS.services, `Use no máximo ${LIMITS.services} serviços.`),
     notes: z
       .string()
       .trim()
@@ -98,18 +99,18 @@ const toCents = (n: number) => Math.round(n * 100);
 export function dayAppointmentInputSchema(currency: Currency | null) {
   return z
     .object({
-      clientId: z.string().trim().min(1, "Selecione um cliente."),
+      clientId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione um cliente."),
       scheduledOn: z.string().regex(DATE_KEY_REGEX, "Informe a data do atendimento."),
       services: z
         .array(
           z.object({
-            productId: z.string().trim().min(1, "Selecione um serviço."),
+            productId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione um serviço."),
             quantity: z.coerce.number().int("A quantidade deve ser um número inteiro.").min(1, "A quantidade precisa ser ao menos 1."),
             unitPrice: moneyAmount(currency).pipe(z.number().nonnegative("O valor do serviço não pode ser negativo.")),
           })
         )
         .min(1, "Adicione ao menos um serviço."),
-      categoryId: z.string().trim().min(1, "Selecione uma categoria de receita."),
+      categoryId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione uma categoria de receita."),
       paymentTiming: z.enum(["AVISTA", "APRAZO"], { message: "Escolha a condição de pagamento." }),
       paymentMethod: z.string().trim().max(50).optional().or(z.literal("")),
       installments: z
@@ -179,8 +180,8 @@ export function undoCompletionSchema() {
 // regra e mais estrita aqui de proposito, nao por acaso.
 function completeItemSchema(currency: Currency | null) {
   return z.object({
-    productId: z.string().trim().optional().or(z.literal("")),
-    description: z.string().trim().min(1, "Digite a descrição do item."),
+    productId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).optional().or(z.literal("")),
+    description: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).min(1, "Digite a descrição do item."),
     quantity: z.coerce.number().int("A quantidade deve ser um número inteiro.").positive("A quantidade precisa ser maior que zero."),
     unitPrice: z.coerce
       .number()
@@ -202,7 +203,7 @@ function completeItemSchema(currency: Currency | null) {
 // instalments em toda a base.
 function completeInstallmentSchema(currency: Currency | null) {
   return z.object({
-    dueDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "Data de vencimento inválida."),
+    dueDate: z.string().max(LIMITS.date, maxLengthMessage(LIMITS.date)).refine((v) => !Number.isNaN(Date.parse(v)), "Data de vencimento inválida."),
     amount: z.coerce
       .number()
       .positive("O valor da parcela precisa ser maior que zero.")
@@ -223,10 +224,10 @@ function completeInstallmentSchema(currency: Currency | null) {
 export function appointmentCompleteSchema(currency: Currency | null) {
   return z
     .object({
-      categoryId: z.string().trim().min(1, "Selecione uma categoria de receita."),
-      items: z.array(completeItemSchema(currency)).min(1, "Adicione ao menos um item."),
-      paymentMethod: z.string().trim().optional().or(z.literal("")),
-      installments: z.array(completeInstallmentSchema(currency)).min(1, "Informe ao menos uma parcela."),
+      categoryId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione uma categoria de receita."),
+      items: z.array(completeItemSchema(currency)).min(1, "Adicione ao menos um item.").max(LIMITS.items, `Use no máximo ${LIMITS.items} itens.`),
+      paymentMethod: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
+      installments: z.array(completeInstallmentSchema(currency)).min(1, "Informe ao menos uma parcela.").max(LIMITS.installments, `Use no máximo ${LIMITS.installments} parcelas.`),
     })
     .superRefine((data, ctx) => {
       // Mesma restricao que o formulario de venda ja impoe estruturalmente
