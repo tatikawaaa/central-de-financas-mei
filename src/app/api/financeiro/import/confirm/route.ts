@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { confirmImport } from "@/lib/finance/importConfirm";
+import { recordAudit } from "@/lib/audit/record";
 import { MAX_IMPORT_ROWS } from "@/lib/finance/importParsing";
 import { LIMITS, maxLengthMessage } from "@/lib/validation/limits";
 
@@ -66,5 +67,12 @@ export async function POST(request: Request) {
     parsed.data.categoryDecisions
   );
 
+  recordAudit({
+    action: "IMPORT_CONFIRMED",
+    userId: user.id,
+    businessId: business.id,
+    request,
+    metadata: { rows: parsed.data.rows.length, inserted: result.inserted, skippedDuplicates: result.skippedDuplicates },
+  });
   return NextResponse.json(result);
 }

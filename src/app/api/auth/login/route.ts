@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { createUserSession } from "@/lib/auth/cookies";
 import { scheduleAuthCleanup } from "@/lib/auth/cleanup";
+import { recordAudit, emailHash } from "@/lib/audit/record";
 import { rateLimit } from "@/lib/auth/rateLimit";
 import { getClientIp } from "@/lib/http";
 import { loginSchema, normalizeEmail } from "@/lib/validation/auth";
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
   ];
 
   if (checks.some((check) => !check.allowed)) {
+    recordAudit({ action: "LOGIN_FAILED", request, metadata: { reason: "rate_limited", emailHash: emailHash(email) } });
     return NextResponse.json(
       { error: "Muitas tentativas. Tente novamente em alguns minutos." },
       { status: 429 }
@@ -64,17 +66,20 @@ export async function POST(request: Request) {
 
   if (!user) {
     await verifyPassword(password, await getDummyHash());
+    recordAudit({ action: "LOGIN_FAILED", request, metadata: { reason: "unknown_user", emailHash: emailHash(email) } });
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
   const validPassword = await verifyPassword(password, user.passwordHash);
   if (!validPassword) {
+    recordAudit({ action: "LOGIN_FAILED", userId: user.id, request, metadata: { reason: "wrong_password", emailHash: emailHash(email) } });
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
   await createUserSession(user.id, rememberMe);
   // Limpeza preguicosa de sessoes/tokens vencidos (no maximo 1x por hora).
   scheduleAuthCleanup();
+  recordAudit({ action: "LOGIN_SUCCESS", userId: user.id, request, metadata: { rememberMe } });
 
   return NextResponse.json({
     user: { id: user.id, name: user.name, email: user.email },

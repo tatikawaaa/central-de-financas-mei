@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { runAfterResponse } from "@/lib/background";
 import { INACTIVITY_TIMEOUT_MINUTES } from "@/lib/auth/sessionPolicy";
 
+// (Tambem apaga registros de auditoria com mais de 1 ano.)
 // Sessoes e tokens de reset vencidos so eram apagados quando alguem tentava
 // usa-los; os que ninguem mais usa ficavam para sempre no banco (mais dado
 // para vazar, tabela crescendo). Sem cron: a limpeza roda "preguicosamente"
@@ -15,8 +16,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 export const CLEANUP_GRACE_MS = DAY_MS;
 export const CLEANUP_MIN_INTERVAL_MS = HOUR_MS;
+// Retencao da trilha de auditoria (ver model AuditLog).
+export const AUDIT_LOG_RETENTION_MS = 365 * DAY_MS;
 
-export async function purgeExpiredAuthData(now: Date = new Date()): Promise<{ sessions: number; resetTokens: number }> {
+export async function purgeExpiredAuthData(now: Date = new Date()): Promise<{ sessions: number; resetTokens: number; auditLogs: number }> {
   const cutoff = new Date(now.getTime() - CLEANUP_GRACE_MS);
   const inactivityCutoff = new Date(now.getTime() - INACTIVITY_TIMEOUT_MINUTES * MINUTE_MS - CLEANUP_GRACE_MS);
 
@@ -27,7 +30,11 @@ export async function purgeExpiredAuthData(now: Date = new Date()): Promise<{ se
     where: { OR: [{ expiresAt: { lt: cutoff } }, { usedAt: { lt: cutoff } }] },
   });
 
-  return { sessions: sessions.count, resetTokens: resetTokens.count };
+  const auditLogs = await prisma.auditLog.deleteMany({
+    where: { createdAt: { lt: new Date(now.getTime() - AUDIT_LOG_RETENTION_MS) } },
+  });
+
+  return { sessions: sessions.count, resetTokens: resetTokens.count, auditLogs: auditLogs.count };
 }
 
 let lastScheduledAt = 0;
